@@ -24,19 +24,19 @@
         content: |
           MYSQL_HOST=10.10.10.10
           MYSQL_USER=flask-app
-          MYSQL_PASSWORD= {{ db_password }}
+          MYSQL_PASSWORD={{ db_password }}
           MYSQL_DB=devops
           APP_VERSION={{ image_tag }}
       no_log: true
 
     - name: set up nginx reverse proxy configuration
       ansible.builtin.copy:
-        src: ~/two-tier-flask-devsecops/ansible/files/flask-app.conf
+        src: ../two-tier-flask-devsecops/ansible/files/flask-app.conf
         dest: /etc/nginx/conf.d/flask-app.conf
         owner: root
         group: root
         mode: '0644'
-      notify: Reload nginx
+      notify: reload nginx
 
     - name: validate nginx syntax before reloading
       ansible.builtin.command: nginx -t
@@ -49,9 +49,9 @@
         enabled: true
 
     - name: pull new image docker
-      ansible.builtin.commad: "docker pull {{ docker_name}}"
+      ansible.builtin.command: "docker pull {{ docker_image }}"
       register: pull_result
-      chnaged_when: "'Downloaded newer image' in pull_result.stdout" 
+      changed_when: true
 
     - name: remove the old container if it exist 
       ansible.builtin.commad: "docker rm -f {{container_name }}"
