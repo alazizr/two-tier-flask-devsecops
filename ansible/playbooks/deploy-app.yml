@@ -54,7 +54,7 @@
       changed_when: true
 
     - name: remove the old container if it exist 
-      ansible.builtin.commad: "docker rm -f {{container_name }}"
+      ansible.builtin.command: "docker rm -f {{container_name }}"
       register: rm_result
       failed_when: false
       changed_when: rm_result.rc == 0
