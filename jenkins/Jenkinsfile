@@ -12,18 +12,21 @@ pipeline {
         IMAGE_TAG    = "${env.BUILD_NUMBER}"
     }
 
-    stages {
-        stage('1. SAST - SonarQubeCloud') {
+	stage('1. SAST - SonarQubeCloud') {
             steps {
                 script {
                     def scannerHome = tool 'SonarScanner'
                     withSonarQubeEnv('SonarCloud') {
-                        sh "${scannerHome}/bin/sonar-scanner"
+                        withEnv(["SCANNER_HOME=${scannerHome}"]) {
+                            sh '''
+                                export SONAR_TOKEN="${SONAR_TOKEN:-$SONAR_AUTH_TOKEN}"
+                                "${SCANNER_HOME}/bin/sonar-scanner"
+                            '''
+                        }
                     }
                 }
             }
         }
-
         stage('2. Build Docker Image') {
             steps {
                 sh '''
