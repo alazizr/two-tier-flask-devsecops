@@ -31,7 +31,7 @@
 
     - name: set up nginx reverse proxy configuration
       ansible.builtin.copy:
-        src: ../two-tier-flask-devsecops/ansible/files/flask-app.conf
+        src: "{{ playbook_dir }} /../two-tier-flask-devsecops/ansible/files/flask-app.conf"
         dest: /etc/nginx/conf.d/flask-app.conf
         owner: root
         group: root
