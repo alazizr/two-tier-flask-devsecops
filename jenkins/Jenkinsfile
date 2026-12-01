@@ -1,63 +1,114 @@
 pipeline {
     agent any
 
-    environment {
-        IMAGE_NAME = "two-tier-flask-app"
-        COMPOSE_FILE = "docker/docker-compose.yml"
-    }
-
     options {
         timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 15, unit: 'MINUTES')
+    }
+
+    environment {
+        DOCKER_IMAGE = 'alazizr/two-tier-flask-devsecops'
+        IMAGE_TAG    = "${env.BUILD_NUMBER}"
     }
 
     stages {
-
-        stage('Checkout Source') {
+        stage('1. SAST - SonarQubeCloud') {
             steps {
-                echo "Checking out source code..."
-                checkout scm
+                script {
+                    def scannerHome = tool 'SonarScanner'
+                    withSonarQubeEnv('SonarCloud') {
+                        sh "${scannerHome}/bin/sonar-scanner"
+                    }
+                }
             }
         }
 
-        stage('Build Docker Image') {
+        stage('2. Build Docker Image') {
             steps {
-                echo "Building Docker image..."
-                sh "docker build -t ${IMAGE_NAME}:latest -f docker/Dockerfile ."
+                sh '''
+                    docker build \
+                      -t "${DOCKER_IMAGE}:${IMAGE_TAG}" \
+                      -t "${DOCKER_IMAGE}:latest" \
+                      -f docker/Dockerfile .
+                '''
             }
         }
 
-        stage('Deploy Containers') {
+        stage('3. Container Scan - Trivy') {
             steps {
-                echo "Starting application using Docker Compose..."
-                sh "docker compose -f ${COMPOSE_FILE} down || true"
-                sh "docker compose -f ${COMPOSE_FILE} up -d --build"
+                sh '''
+                    trivy image \
+                      --severity HIGH,CRITICAL \
+                      --ignore-unfixed \
+                      --exit-code 1 \
+                      "${DOCKER_IMAGE}:${IMAGE_TAG}"
+                '''
             }
         }
 
-        stage('Verify Deployment') {
+        stage('4. Push to Docker Hub') {
             steps {
-                echo "Checking application health..."
-                sh "sleep 15"
-                sh "curl -f http://localhost:5000 || exit 1"
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-creds',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker push "${DOCKER_IMAGE}:${IMAGE_TAG}"
+                        docker push "${DOCKER_IMAGE}:latest"
+                        docker logout
+                    '''
+                }
+            }
+        }
+
+        stage('5. Deploy to k8s-prod (Ansible)') {
+            steps {
+                withCredentials([
+                    string(credentialsId: 'db-password', variable: 'DB_PASSWORD'),
+                    sshUserPrivateKey(
+                        credentialsId: 'k8s-prod-ssh-key',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'SSH_USER'
+                    )
+                ]) {
+                    sh '''
+                        ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook \
+                          -i ansible/inventory.ini \
+                          ansible/playbooks/deploy-app.yml \
+                          -e "ansible_user=${SSH_USER}" \
+                          -e "ansible_ssh_private_key_file=${SSH_KEY}" \
+                          -e "image_name=${DOCKER_IMAGE}" \
+                          -e "image_tag=${IMAGE_TAG}" \
+                          -e "db_password=${DB_PASSWORD}"
+                    '''
+                }
+            }
+        }
+
+        stage('6. Verify Deployment (Health Check)') {
+            steps {
+                sh '''
+                    curl -fsS --retry 5 --retry-delay 3 --retry-connrefused http://10.10.40.10/health
+                    echo ""
+                '''
             }
         }
     }
 
     post {
-
-        success {
-            echo "Application deployed successfully!"
-            sh "docker ps"
-        }
-
-        failure {
-            echo "Deployment failed."
-            sh "docker ps || true"
-            sh "docker images || true"
-        }
-
         always {
-            echo "Pipeline execution finished."
+            sh '''
+                docker rmi "${DOCKER_IMAGE}:${IMAGE_TAG}" "${DOCKER_IMAGE}:latest" 2>/dev/null || true
+            '''
+        }
+        success {
+            echo "Pipeline SUKSES: ${DOCKER_IMAGE}:${IMAGE_TAG} berjalan sehat di k8s-prod (10.10.40.10)."
+        }
+        failure {
+            echo "Pipeline GAGAL di build #${IMAGE_TAG}. Periksa Console Output pada stage yang merah."
         }
     }
 }
