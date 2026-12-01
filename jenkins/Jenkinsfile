@@ -20,7 +20,8 @@ pipeline {
                     withSonarQubeEnv('SonarCloud') {
                         withEnv(["SCANNER_HOME=${scannerHome}"]) {
                             sh '''
-                                export SONAR_TOKEN="${SONAR_TOKEN:-$SONAR_AUTH_TOKEN}"
+                               	export SONAR_TOKEN="${SONAR_TOKEN:-$SONAR_AUTH_TOKEN}"
+                                export SONAR_SCANNER_OPTS="-Xmx384m"
                                 "${SCANNER_HOME}/bin/sonar-scanner"
                             '''
                         }
