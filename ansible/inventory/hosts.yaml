@@ -1,13 +1,18 @@
-[vlan10_internal]
-db-vault
-ci-jenkins
-
-[vlan20_dmz]
-k8s-prod
-
-[homelab:children]
-vlan10_internal
-vlan20_dmz
-
-[homelab:vars]
-ansible_python_interpreter=/usr/bin/python3
+---
+all:
+  children:
+    homelab:
+      vars:
+        ansible_user: ops
+        ansible_python_interpreter: /usr/bin/python3
+      children:
+        vlan10_internal:
+          hosts:
+            db-vault:
+              ansible_host: 10.10.10.10
+            ci-jenkins:
+              ansible_host: 10.10.10.20
+        vlan20_dmz:
+          hosts:
+            k8s-prod:
+              ansible_host: 10.10.40.10
