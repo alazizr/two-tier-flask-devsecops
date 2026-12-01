@@ -12,7 +12,8 @@ pipeline {
         IMAGE_TAG    = "${env.BUILD_NUMBER}"
     }
 
-	stage('1. SAST - SonarQubeCloud') {
+    stages {
+        stage('1. SAST - SonarQubeCloud') {
             steps {
                 script {
                     def scannerHome = tool 'SonarScanner'
@@ -27,6 +28,7 @@ pipeline {
                 }
             }
         }
+
         stage('2. Build Docker Image') {
             steps {
                 sh '''
@@ -79,7 +81,7 @@ pipeline {
                 ]) {
                     sh '''
                         ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook \
-                          -i ansible/inventory.ini \
+                          -i ansible/inventory/hosts.yaml \
                           ansible/playbooks/deploy-app.yml \
                           -e "ansible_user=${SSH_USER}" \
                           -e "ansible_ssh_private_key_file=${SSH_KEY}" \

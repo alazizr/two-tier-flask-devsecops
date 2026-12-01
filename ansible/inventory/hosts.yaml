@@ -1,0 +1,13 @@
+[vlan10_internal]
+db-vault
+ci-jenkins
+
+[vlan20_dmz]
+k8s-prod
+
+[homelab:children]
+vlan10_internal
+vlan20_dmz
+
+[homelab:vars]
+ansible_python_interpreter=/usr/bin/python3
